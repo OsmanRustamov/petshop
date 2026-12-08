@@ -108,7 +108,7 @@ func main() {
 		time.Sleep(500 * time.Millisecond)
 	}
 
-	tmpl, err := template.ParseFiles("templates/index.html")
+	tmpl, err := template.ParseGlob("templates/*.html")
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -181,6 +181,23 @@ func main() {
 		return items, rows.Err()
 	}
 
+	loadProductBySecret := func(r *http.Request, secretID string) (Product, bool, error) {
+		var p Product
+		err := db.QueryRowContext(r.Context(), `
+			SELECT p.id, p.secret_id, p.title, p.pet_type, p.price, p.stock_qty, p.category_id, c.name
+			FROM products p
+			JOIN categories c ON c.id = p.category_id
+			WHERE p.secret_id = $1
+		`, secretID).Scan(&p.ID, &p.SecretID, &p.Title, &p.PetType, &p.Price, &p.StockQty, &p.CategoryID, &p.CategoryName)
+		if err == sql.ErrNoRows {
+			return p, false, nil
+		}
+		if err != nil {
+			return p, false, err
+		}
+		return p, true, nil
+	}
+
 	renderTableHTML := func(r *http.Request, q, petType string, catID int) (string, error) {
 		products, err := loadProducts(r, q, petType, catID)
 		if err != nil {
@@ -207,19 +224,20 @@ func main() {
 			return
 		}
 		data := struct {
+			ActivePage string
 			Categories []Category
 			Products   []Product
 		}{
+			ActivePage: "home",
 			Categories: cats,
 			Products:   prods,
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if err := tmpl.ExecuteTemplate(w, "page", data); err != nil {
+		if err := tmpl.ExecuteTemplate(w, "home", data); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 		}
 	})
 
-	// Поиск и фильтрация (возвращает фрагмент таблицы через Datastar)
 	mux.HandleFunc("GET /products/fragment", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query().Get("q")
 		petType := r.URL.Query().Get("pet")
@@ -234,7 +252,25 @@ func main() {
 		_ = sse.PatchElements(htmlFrag)
 	})
 
-	// Создание товара
+	mux.HandleFunc("GET /add", func(w http.ResponseWriter, r *http.Request) {
+		cats, err := loadCategories(r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		data := struct {
+			ActivePage string
+			Categories []Category
+		}{
+			ActivePage: "add",
+			Categories: cats,
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if err := tmpl.ExecuteTemplate(w, "add", data); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+	})
+
 	mux.HandleFunc("POST /products", func(w http.ResponseWriter, r *http.Request) {
 		if err := r.ParseForm(); err != nil {
 			http.Error(w, "bad form", http.StatusBadRequest)
@@ -267,10 +303,40 @@ func main() {
 		}
 
 		hub.broadcast()
-		w.WriteHeader(http.StatusCreated)
+		http.Redirect(w, r, "/", http.StatusSeeOther)
 	})
 
-	// Редактирование товара по secret_id
+	mux.HandleFunc("GET /edit/{secret_id}", func(w http.ResponseWriter, r *http.Request) {
+		secretID := r.PathValue("secret_id")
+		prod, ok, err := loadProductBySecret(r, secretID)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		cats, err := loadCategories(r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		data := struct {
+			ActivePage string
+			Product    Product
+			Categories []Category
+		}{
+			ActivePage: "home",
+			Product:    prod,
+			Categories: cats,
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if err := tmpl.ExecuteTemplate(w, "edit", data); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+	})
+
 	mux.HandleFunc("POST /products/{secret_id}/update", func(w http.ResponseWriter, r *http.Request) {
 		secretID := r.PathValue("secret_id")
 		if err := r.ParseForm(); err != nil {
@@ -302,10 +368,9 @@ func main() {
 		}
 
 		hub.broadcast()
-		w.WriteHeader(http.StatusOK)
+		http.Redirect(w, r, "/", http.StatusSeeOther)
 	})
 
-	// Удаление товара по secret_id
 	mux.HandleFunc("DELETE /products/{secret_id}", func(w http.ResponseWriter, r *http.Request) {
 		secretID := r.PathValue("secret_id")
 		if secretID == "" {
@@ -326,7 +391,6 @@ func main() {
 		w.WriteHeader(http.StatusOK)
 	})
 
-	// SSE-поток: при любом изменении в БД пушит свежий фрагмент таблицы
 	mux.HandleFunc("GET /events", func(w http.ResponseWriter, r *http.Request) {
 		sse := datastar.NewSSE(w, r)
 		ch := hub.subscribe()
@@ -349,7 +413,25 @@ func main() {
 		}
 	})
 
-	// Выгрузка CSV с UTF-8 BOM и разделителем ';'
+	mux.HandleFunc("GET /export", func(w http.ResponseWriter, r *http.Request) {
+		prods, err := loadProducts(r, "", "", 0)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		data := struct {
+			ActivePage string
+			Count      int
+		}{
+			ActivePage: "export",
+			Count:      len(prods),
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if err := tmpl.ExecuteTemplate(w, "export", data); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+	})
+
 	mux.HandleFunc("GET /report.csv", func(w http.ResponseWriter, r *http.Request) {
 		prods, err := loadProducts(r, "", "", 0)
 		if err != nil {

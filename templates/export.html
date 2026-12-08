@@ -1,0 +1,10 @@
+{{ define "export" }}
+{{ template "nav" . }}
+
+<h1>Экспорт каталога в CSV</h1>
+<p>В базе сейчас товаров: <strong>{{ .Count }}</strong>.</p>
+
+<a class="btn-link" href="/report.csv">Скачать petshop_report.csv</a>
+
+{{ template "footer" . }}
+{{ end }}

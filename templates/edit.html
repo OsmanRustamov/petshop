@@ -1,0 +1,50 @@
+{{ define "edit" }}
+{{ template "nav" . }}
+
+<h1>Редактирование товара #{{ .Product.ID }}</h1>
+
+<form class="form-col" method="POST" action="/products/{{ .Product.SecretID }}/update">
+  <label>
+    Название товара
+    <input type="text" name="title" value="{{ .Product.Title }}" required />
+  </label>
+
+  <label>
+    Вид животного
+    <select name="pet_type">
+      <option value="cat" {{ if eq .Product.PetType "cat" }}selected{{ end }}>Кошки</option>
+      <option value="dog" {{ if eq .Product.PetType "dog" }}selected{{ end }}>Собаки</option>
+      <option value="bird" {{ if eq .Product.PetType "bird" }}selected{{ end }}>Птицы</option>
+      <option value="rodent" {{ if eq .Product.PetType "rodent" }}selected{{ end }}>Грызуны</option>
+      <option value="fish" {{ if eq .Product.PetType "fish" }}selected{{ end }}>Рыбы</option>
+    </select>
+  </label>
+
+  <label>
+    Категория
+    <select name="category_id">
+      {{ $curCat := .Product.CategoryID }}
+      {{ range .Categories }}
+      <option value="{{ .ID }}" {{ if eq .ID $curCat }}selected{{ end }}>{{ .Name }}</option>
+      {{ end }}
+    </select>
+  </label>
+
+  <label>
+    Цена (₽)
+    <input type="number" step="0.01" min="0" name="price" value="{{ printf "%.2f" .Product.Price }}" required />
+  </label>
+
+  <label>
+    Остаток на складе
+    <input type="number" min="0" name="stock_qty" value="{{ .Product.StockQty }}" required />
+  </label>
+
+  <div class="actions">
+    <button type="submit">Сохранить изменения</button>
+    <a class="btn-link" href="/">Отмена</a>
+  </div>
+</form>
+
+{{ template "footer" . }}
+{{ end }}
