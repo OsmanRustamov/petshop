@@ -1,0 +1,63 @@
+{{ define "content" }}
+<div
+    data-signals="{q: '{{ .Q }}'}"
+    data-on:sse:message="@get('/customers/fragment?q=' + encodeURIComponent($q))"
+>
+    <div class="toolbar">
+        <h1>Покупатели</h1>
+        <a class="btn" href="/customers/add">+ Добавить покупателя</a>
+    </div>
+
+    <div class="filters">
+        <input
+            type="search"
+            placeholder="Поиск по ФИО, телефону или email..."
+            data-bind="q"
+            data-on:input__debounce.200ms="@get('/customers/fragment?q=' + encodeURIComponent($q))"
+        >
+    </div>
+
+    {{ template "customers_table" . }}
+</div>
+{{ end }}
+
+{{ define "customers_table" }}
+<div id="customers-table">
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>ФИО</th>
+                <th>Телефон</th>
+                <th>Email</th>
+                <th>Дата регистрации</th>
+                <th>Действия</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{ range .Customers }}
+            <tr>
+                <td>{{ .ID }}</td>
+                <td>{{ .FullName }}</td>
+                <td>{{ .Phone }}</td>
+                <td>{{ if .Email }}{{ .Email }}{{ else }}—{{ end }}</td>
+                <td>{{ .CreatedAt.Format "02.01.2006 15:04" }}</td>
+                <td>
+                    <button
+                        type="button"
+                        class="danger"
+                        data-on:click="@delete('/customers/{{ .SecretID }}')"
+                    >
+                        Удалить
+                    </button>
+                </td>
+            </tr>
+            {{ else }}
+            <tr>
+                <td colspan="6">Покупатели не найдены</td>
+            </tr>
+            {{ end }}
+        </tbody>
+    </table>
+</div>
+{{ end }}

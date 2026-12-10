@@ -1,0 +1,25 @@
+{{ define "content" }}
+<h1>Добавить покупателя</h1>
+
+<form method="POST" action="/customers" class="card-form">
+    <label>
+        ФИО покупателя
+        <input type="text" name="full_name" required placeholder="Например, Мария Смирнова">
+    </label>
+
+    <label>
+        Телефон
+        <input type="text" name="phone" required placeholder="+79990001122">
+    </label>
+
+    <label>
+        Email
+        <input type="email" name="email" placeholder="maria@example.com">
+    </label>
+
+    <div class="form-actions">
+        <button type="submit">Сохранить</button>
+        <a href="/customers">Отмена</a>
+    </div>
+</form>
+{{ end }}

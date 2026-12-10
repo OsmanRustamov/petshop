@@ -1,10 +1,14 @@
-{{ define "export" }}
-{{ template "nav" . }}
+{{ define "content" }}
+<div class="toolbar">
+    <h1>Выгрузка отчета в CSV</h1>
+</div>
 
-<h1>Экспорт каталога в CSV</h1>
-<p>В базе сейчас товаров: <strong>{{ .Count }}</strong>.</p>
-
-<a class="btn-link" href="/report.csv">Скачать petshop_report.csv</a>
-
-{{ template "footer" . }}
+<div class="card-form">
+    <p>Товаров в каталоге: <strong>{{ .ProductsCount }}</strong></p>
+    <p>Зарегистрировано покупателей: <strong>{{ .CustomersCount }}</strong></p>
+    <div class="form-actions">
+        <a class="btn" href="/report.csv">Скачать petshop_report.csv</a>
+        <a href="/">Вернуться в каталог</a>
+    </div>
+</div>
 {{ end }}

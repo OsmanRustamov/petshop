@@ -14,6 +14,15 @@ CREATE TABLE IF NOT EXISTS products (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS customers (
+    id SERIAL PRIMARY KEY,
+    secret_id VARCHAR(32) NOT NULL UNIQUE,
+    full_name VARCHAR(120) NOT NULL,
+    phone VARCHAR(24) NOT NULL UNIQUE,
+    email VARCHAR(120),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 INSERT INTO categories (name) VALUES
     ('Корма'),
     ('Игрушки'),
@@ -30,3 +39,13 @@ INSERT INTO products (secret_id, title, pet_type, price, stock_qty, category_id)
 SELECT '1029384756abcdef0123456789fedcba', 'Канат плетеный для собак', 'dog', 550.00, 15, id
 FROM categories WHERE name = 'Игрушки'
 ON CONFLICT (secret_id) DO NOTHING;
+
+INSERT INTO products (secret_id, title, pet_type, price, stock_qty, category_id)
+SELECT '33445566778899aabbccddeeff001122', 'Наполнитель комкующийся 10 л', 'cat', 890.00, 30, id
+FROM categories WHERE name = 'Гигиена'
+ON CONFLICT (secret_id) DO NOTHING;
+
+INSERT INTO customers (secret_id, full_name, phone, email) VALUES
+    ('9f8e7d6c5b4a39281706f5e4d3c2b1a0', 'Анна Соколова', '+79991112233', 'anna.sokolova@example.com'),
+    ('0a1b2c3d4e5f67890fedcba9876543210', 'Дмитрий Волков', '+79994445566', 'd.volkov@example.com')
+ON CONFLICT (phone) DO NOTHING;
