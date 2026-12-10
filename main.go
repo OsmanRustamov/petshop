@@ -562,7 +562,6 @@ func main() {
 	hub := newHub()
 	mux := http.NewServeMux()
 
-	// Главная страница каталога
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query().Get("q")
 		pet := r.URL.Query().Get("pet")
@@ -590,7 +589,6 @@ func main() {
 		})
 	})
 
-	// Фрагмент таблицы товаров для живого поиска и фильтрации
 	mux.HandleFunc("GET /products/fragment", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query().Get("q")
 		pet := r.URL.Query().Get("pet")
@@ -607,7 +605,6 @@ func main() {
 		})
 	})
 
-	// Поток событий SSE для синхронизации каталога и покупателей
 	mux.HandleFunc("GET /events", func(w http.ResponseWriter, r *http.Request) {
 		sse := datastar.NewSSE(w, r)
 		ch := hub.subscribe()
@@ -652,7 +649,6 @@ func main() {
 		}
 	})
 
-	// Страница добавления товара
 	mux.HandleFunc("GET /add", func(w http.ResponseWriter, r *http.Request) {
 		categories, err := loadCategories(r.Context(), db)
 		if err != nil {
@@ -666,7 +662,6 @@ func main() {
 		})
 	})
 
-	// Создание товара
 	mux.HandleFunc("POST /products", func(w http.ResponseWriter, r *http.Request) {
 		title := strings.TrimSpace(r.FormValue("title"))
 		petType := strings.TrimSpace(r.FormValue("pet_type"))
@@ -698,7 +693,6 @@ func main() {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	})
 
-	// Страница редактирования товара
 	mux.HandleFunc("GET /edit/{secret_id}", func(w http.ResponseWriter, r *http.Request) {
 		secretID := r.PathValue("secret_id")
 		product, err := loadProductBySecret(r.Context(), db, secretID)
@@ -725,7 +719,6 @@ func main() {
 		})
 	})
 
-	// Обновление товара
 	mux.HandleFunc("POST /products/{secret_id}/update", func(w http.ResponseWriter, r *http.Request) {
 		secretID := r.PathValue("secret_id")
 		title := strings.TrimSpace(r.FormValue("title"))
@@ -757,7 +750,6 @@ func main() {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	})
 
-	// Удаление товара по secret_id
 	mux.HandleFunc("DELETE /products/{secret_id}", func(w http.ResponseWriter, r *http.Request) {
 		secretID := r.PathValue("secret_id")
 		if secretID == "" {
@@ -779,7 +771,6 @@ func main() {
 		w.WriteHeader(http.StatusOK)
 	})
 
-	// Список покупателей
 	mux.HandleFunc("GET /customers", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query().Get("q")
 		customers, err := loadCustomers(r.Context(), db, q)
@@ -795,7 +786,194 @@ func main() {
 		})
 	})
 
-	// Фрагмент таблицы покупателей
 	mux.HandleFunc("GET /customers/fragment", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query().Get("q")
-		customers, err := loadCustomers(r.Context(), db, q
+		customers, err := loadCustomers(r.Context(), db, q)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+
+		renderFragment(w, "customers.html", "customers_table", map[string]any{
+			"Customers": customers,
+		})
+	})
+
+	mux.HandleFunc("GET /customers/add", func(w http.ResponseWriter, r *http.Request) {
+		renderPage(w, "customer_add.html", map[string]any{
+			"ActivePage": "customers_add",
+		})
+	})
+
+	mux.HandleFunc("POST /customers", func(w http.ResponseWriter, r *http.Request) {
+		fullName := strings.TrimSpace(r.FormValue("full_name"))
+		phone := strings.TrimSpace(r.FormValue("phone"))
+		email := strings.TrimSpace(r.FormValue("email"))
+
+		if fullName == "" || phone == "" {
+			http.Error(w, "ФИО и телефон обязательны", http.StatusBadRequest)
+			return
+		}
+
+		secretID, err := genSecretID()
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+
+		_, err = db.ExecContext(r.Context(), `
+			INSERT INTO customers (secret_id, full_name, phone, email)
+			VALUES ($1, $2, $3, NULLIF($4, ''))
+		`, secretID, fullName, phone, email)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+
+		hub.broadcast()
+		http.Redirect(w, r, "/customers", http.StatusSeeOther)
+	})
+
+	mux.HandleFunc("DELETE /customers/{secret_id}", func(w http.ResponseWriter, r *http.Request) {
+		secretID := r.PathValue("secret_id")
+		if secretID == "" {
+			http.NotFound(w, r)
+			return
+		}
+
+		res, err := db.ExecContext(r.Context(), `DELETE FROM customers WHERE secret_id = $1`, secretID)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			http.NotFound(w, r)
+			return
+		}
+
+		hub.broadcast()
+		w.WriteHeader(http.StatusOK)
+	})
+
+	mux.HandleFunc("GET /orders", func(w http.ResponseWriter, r *http.Request) {
+		orders, err := loadOrders(r.Context(), db)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+
+		renderPage(w, "orders.html", map[string]any{
+			"ActivePage": "orders",
+			"Orders":     orders,
+		})
+	})
+
+	mux.HandleFunc("GET /orders/add", func(w http.ResponseWriter, r *http.Request) {
+		customers, err := loadCustomers(r.Context(), db, "")
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		products, err := loadProducts(r.Context(), db, "", "", "")
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+
+		renderPage(w, "order_add.html", map[string]any{
+			"ActivePage": "orders_add",
+			"Customers":  customers,
+			"Products":   products,
+		})
+	})
+
+	mux.HandleFunc("POST /orders", func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "Некорректная форма", http.StatusBadRequest)
+			return
+		}
+
+		customerID, err := strconv.Atoi(strings.TrimSpace(r.FormValue("customer_id")))
+		if err != nil || customerID <= 0 {
+			http.Error(w, "Выберите покупателя", http.StatusBadRequest)
+			return
+		}
+
+		rawProductIDs := r.Form["product_id"]
+		rawQuantities := r.Form["quantity"]
+		if len(rawProductIDs) == 0 || len(rawProductIDs) != len(rawQuantities) {
+			http.Error(w, "Укажите товары и их количество", http.StatusBadRequest)
+			return
+		}
+
+		items := make(map[int]int)
+		for i := range rawProductIDs {
+			pid, errP := strconv.Atoi(strings.TrimSpace(rawProductIDs[i]))
+			qty, errQ := strconv.Atoi(strings.TrimSpace(rawQuantities[i]))
+			if errP != nil || pid <= 0 || errQ != nil || qty <= 0 {
+				http.Error(w, "Некорректные данные позиции заказа", http.StatusBadRequest)
+				return
+			}
+			items[pid] += qty
+		}
+
+		if err := createOrder(r.Context(), db, customerID, items); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+
+		hub.broadcast()
+		http.Redirect(w, r, "/orders", http.StatusSeeOther)
+	})
+
+	mux.HandleFunc("GET /export", func(w http.ResponseWriter, r *http.Request) {
+		products, err := loadProducts(r.Context(), db, "", "", "")
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		customers, err := loadCustomers(r.Context(), db, "")
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+
+		renderPage(w, "export.html", map[string]any{
+			"ActivePage":     "export",
+			"ProductsCount":  len(products),
+			"CustomersCount": len(customers),
+		})
+	})
+
+	mux.HandleFunc("GET /report.csv", func(w http.ResponseWriter, r *http.Request) {
+		products, err := loadProducts(r.Context(), db, "", "", "")
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="petshop_report.csv"`)
+		_, _ = w.Write([]byte("\xEF\xBB\xBF"))
+
+		cw := csv.NewWriter(w)
+		cw.Comma = ';'
+		_ = cw.Write([]string{"ID", "Товар", "Вид животного", "Категория", "Цена", "Остаток"})
+		for _, p := range products {
+			_ = cw.Write([]string{
+				strconv.Itoa(p.ID),
+				p.Title,
+				p.PetLabel,
+				p.CategoryName,
+				fmt.Sprintf("%.2f", p.Price),
+				strconv.Itoa(p.StockQty),
+			})
+		}
+		cw.Flush()
+	})
+
+	log.Printf("Listening on %s", addr)
+	if err := http.ListenAndServe(addr, mux); err != nil {
+		log.Fatal(err)
+	}
+}
