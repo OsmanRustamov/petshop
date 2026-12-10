@@ -1,0 +1,44 @@
+{{ define "content" }}
+<div class="toolbar">
+    <h1>Заказы</h1>
+    <a class="btn" href="/orders/add">+ Оформить заказ</a>
+</div>
+
+<table>
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>Покупатель</th>
+            <th>Состав заказа</th>
+            <th>Сумма</th>
+            <th>Статус</th>
+            <th>Дата</th>
+        </tr>
+    </thead>
+    <tbody>
+        {{ range .Orders }}
+        <tr>
+            <td>#{{ .ID }}</td>
+            <td>
+                <strong>{{ .CustomerName }}</strong><br>
+                <small>{{ .CustomerPhone }}</small>
+            </td>
+            <td>
+                <ul style="margin: 0; padding-left: 18px;">
+                    {{ range .Items }}
+                    <li>{{ .ProductTitle }} — {{ .Quantity }} шт. × {{ printf "%.2f" .UnitPrice }} ₽</li>
+                    {{ end }}
+                </ul>
+            </td>
+            <td><strong>{{ printf "%.2f" .TotalAmount }} ₽</strong></td>
+            <td>{{ .StatusLabel }}</td>
+            <td>{{ .CreatedAt.Format "02.01.2006 15:04" }}</td>
+        </tr>
+        {{ else }}
+        <tr>
+            <td colspan="6">Заказов пока нет</td>
+        </tr>
+        {{ end }}
+    </tbody>
+</table>
+{{ end }}

@@ -126,15 +126,16 @@
         <a href="/add" class="{{ if eq .ActivePage "add" }}active{{ end }}">Добавить товар</a>
         <a href="/customers" class="{{ if eq .ActivePage "customers" }}active{{ end }}">Покупатели</a>
         <a href="/customers/add" class="{{ if eq .ActivePage "customers_add" }}active{{ end }}">Новый покупатель</a>
+        <a href="/orders" class="{{ if eq .ActivePage "orders" }}active{{ end }}">Заказы</a>
+        <a href="/orders/add" class="{{ if eq .ActivePage "orders_add" }}active{{ end }}">Новый заказ</a>
         <a href="/export" class="{{ if eq .ActivePage "export" }}active{{ end }}">Скачать CSV</a>
     </nav>
-
     <main class="container">
         {{ template "content" . }}
     </main>
 
     <footer>
-        Информационная система магазина товаров для животных • Go, Datastar (SSE), PostgreSQL, Docker
+        ПИ201-26БзусН Рустамов Осман Фаррухович, <a href="https://github.com/OsmanRustamov/petshop">Репозиторий в GitHub</a>
     </footer>
 </body>
 </html>
